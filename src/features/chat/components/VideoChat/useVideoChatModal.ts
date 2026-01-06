@@ -4,6 +4,8 @@ export type CallStatus = 'idle' | 'ringing' | 'connected' | 'ended'
 
 type VideoChatState = {
   open: boolean
+  minimized: boolean
+
   kind: 'voice' | 'video'
   targetName: string
 
@@ -13,9 +15,21 @@ type VideoChatState = {
 
   sessionId: string | null
 
+  /**
+   * Open a call.
+   * - If there is already an active call (ringing/connected), it will restore that call instead of creating a new one.
+   * - Returns the active sessionId.
+   */
   openCall: (kind: 'voice' | 'video', targetName?: string) => string
+
+  /** Restore existing call window */
+  openExisting: (sessionId: string) => void
+
   connect: () => void
   end: () => void
+
+  minimize: () => void
+  restore: () => void
   close: () => void
 }
 
@@ -25,6 +39,8 @@ function newSessionId() {
 
 export const useVideoChatModal = create<VideoChatState>((set, get) => ({
   open: false,
+  minimized: false,
+
   kind: 'voice',
   targetName: '对方',
 
@@ -35,9 +51,18 @@ export const useVideoChatModal = create<VideoChatState>((set, get) => ({
   sessionId: null,
 
   openCall: (kind, targetName = '对方') => {
+    const current = get()
+
+    // If there is an active call already, just restore it.
+    if (current.open && (current.status === 'ringing' || current.status === 'connected') && current.sessionId) {
+      set({ minimized: false })
+      return current.sessionId
+    }
+
     const sessionId = newSessionId()
     set({
       open: true,
+      minimized: false,
       kind,
       targetName,
       status: 'ringing',
@@ -46,6 +71,13 @@ export const useVideoChatModal = create<VideoChatState>((set, get) => ({
       sessionId,
     })
     return sessionId
+  },
+
+  openExisting: (sessionId) => {
+    const current = get()
+    if (!current.open) return
+    if (current.sessionId !== sessionId) return
+    set({ minimized: false })
   },
 
   connect: () => {
@@ -60,5 +92,23 @@ export const useVideoChatModal = create<VideoChatState>((set, get) => ({
     set({ status: 'ended', endedAt: Date.now() })
   },
 
-  close: () => set({ open: false, status: 'idle', startedAt: null, endedAt: null, sessionId: null }),
+  minimize: () => {
+    if (!get().open) return
+    set({ minimized: true })
+  },
+
+  restore: () => {
+    if (!get().open) return
+    set({ minimized: false })
+  },
+
+  close: () =>
+    set({
+      open: false,
+      minimized: false,
+      status: 'idle',
+      startedAt: null,
+      endedAt: null,
+      sessionId: null,
+    }),
 }))

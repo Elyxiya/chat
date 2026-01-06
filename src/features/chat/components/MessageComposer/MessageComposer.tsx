@@ -6,6 +6,8 @@ import ReferenceBar from './ReferenceBar'
 import EmojiPicker from './EmojiPicker'
 import { useVideoChatModal } from '@/features/chat/components/VideoChat/useVideoChatModal'
 import type { TextNode } from '@/features/chat/utils/textContent'
+import { useToast } from '@/features/ui/toast/useToast'
+import { cn } from '../primitives/cn'
 
 function previewText(text: string) {
   const t = text.replace(/\s+/g, ' ').trim()
@@ -40,17 +42,18 @@ function toTextNodes(msgNodes: ReturnType<MsgInputRef['getNodeList']>): TextNode
 export default function MessageComposer() {
   const inputRef = useRef<MsgInputRef | null>(null)
   const [value, setValue] = useState('')
+  const toast = useToast()
 
-  const {
-    currentUserId,
-    usersById,
-    addMessage,
-    referenceMsgId,
-    setReferenceMsgId,
-    getMessageById,
-  } = useChatMockStore()
+  const currentUserId = useChatMockStore((s) => s.currentUserId)
+  const usersById = useChatMockStore((s) => s.usersById)
+  const addMessage = useChatMockStore((s) => s.addMessage)
+  const referenceMsgId = useChatMockStore((s) => s.referenceMsgId)
+  const setReferenceMsgId = useChatMockStore((s) => s.setReferenceMsgId)
+  const getMessageById = useChatMockStore((s) => s.getMessageById)
 
   const openCall = useVideoChatModal((s) => s.openCall)
+  const callOpen = useVideoChatModal((s) => s.open)
+  const callStatus = useVideoChatModal((s) => s.status)
 
   const userList = useMemo(() => Object.values(usersById), [usersById])
 
@@ -115,14 +118,24 @@ export default function MessageComposer() {
     setReferenceMsgId(null)
   }
 
-  const sendVoiceCall = () => {
-    const sessionId = openCall('voice', '对方')
+  const isCallBusy = useMemo(
+    () => callOpen && (callStatus === 'ringing' || callStatus === 'connected'),
+    [callOpen, callStatus],
+  )
+
+  const handleCallClick = (kind: 'voice' | 'video') => {
+    if (isCallBusy) {
+      toast.info('已有通话进行中，请先结束当前通话')
+      return
+    }
+
+    const sessionId = openCall(kind, '对方')
 
     addMessage({
       id: String(Date.now()),
       type: 'call',
       content: JSON.stringify({
-        kind: 'voice',
+        kind,
         direction: 'outgoing',
         status: 'ringing',
         sessionId,
@@ -136,26 +149,12 @@ export default function MessageComposer() {
     setReferenceMsgId(null)
   }
 
-  const sendVideoCall = () => {
-    const sessionId = openCall('video', '对方')
-
-    addMessage({
-      id: String(Date.now()),
-      type: 'call',
-      content: JSON.stringify({
-        kind: 'video',
-        direction: 'outgoing',
-        status: 'ringing',
-        sessionId,
-      }),
-      fromId: currentUserId,
-      toId: undefined,
-      createTime: new Date().toISOString(),
-      referenceId: referenceMsgId ?? undefined,
-    })
-
-    setReferenceMsgId(null)
-  }
+  const callButtonCls = cn(
+    'h-9 w-9 flex items-center justify-center rounded-md border text-sm',
+    isCallBusy
+      ? 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400'
+      : 'border-gray-300 bg-white hover:bg-gray-50',
+  )
 
   return (
     <div>
@@ -193,18 +192,20 @@ export default function MessageComposer() {
 
           <button
             type="button"
-            className="h-9 w-9 rounded-md border border-gray-300 bg-white text-sm hover:bg-gray-50"
-            onClick={sendVoiceCall}
-            title="语音通话（mock）"
+            className={callButtonCls}
+            onClick={() => handleCallClick('voice')}
+            title={isCallBusy ? '已有通话进行中' : '语音通话（mock）'}
+            disabled={isCallBusy}
           >
             📞
           </button>
 
           <button
             type="button"
-            className="h-9 w-9 rounded-md border border-gray-300 bg-white text-sm hover:bg-gray-50"
-            onClick={sendVideoCall}
-            title="视频通话（mock）"
+            className={callButtonCls}
+            onClick={() => handleCallClick('video')}
+            title={isCallBusy ? '已有通话进行中' : '视频通话（mock）'}
+            disabled={isCallBusy}
           >
             🎥
           </button>

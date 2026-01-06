@@ -1,5 +1,27 @@
 import type { CallKind } from '@/features/chat/utils/messagePayload'
 
+function formatDuration(sec?: number) {
+  if (typeof sec !== 'number' || Number.isNaN(sec) || sec < 0) return ''
+  const m = Math.floor(sec / 60)
+  const s = sec % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+function statusLabel(status?: 'ringing' | 'connected' | 'ended' | 'missed') {
+  switch (status) {
+    case 'ringing':
+      return '呼叫中'
+    case 'connected':
+      return '通话中'
+    case 'ended':
+      return '已结束'
+    case 'missed':
+      return '未接通'
+    default:
+      return '未知'
+  }
+}
+
 export default function CallMessage({
   kind,
   direction,
@@ -17,33 +39,31 @@ export default function CallMessage({
   const kindText = kind === 'video' ? '视频' : '语音'
   const dirText = direction === 'incoming' ? '来电' : '呼出'
 
-  const dur = typeof durationSec === 'number' ? `时长 ${durationSec}s` : ''
-  const statusText = status ? `状态 ${status}` : ''
-  const sub = [dur, statusText].filter(Boolean).join(' · ') || '未接通/未知'
+  const durText = formatDuration(durationSec)
+  const sub = [durText ? `时长 ${durText}` : '', `状态 ${statusLabel(status)}`]
+    .filter(Boolean)
+    .join(' · ')
 
-  const canOpen = status === 'ringing' || status === 'connected'
+  const isLive = status === 'ringing' || status === 'connected'
+  const actionLabel = isLive ? '打开通话窗口' : '查看详情'
 
   return (
     <div className="min-w-[220px]">
       <div className="text-sm font-semibold">
         {icon} {kindText}通话（{dirText}）
       </div>
-      <div className="mt-1 text-xs opacity-80">{sub}</div>
+      <div className="mt-1 text-xs opacity-80">{sub || '未接通/未知'}</div>
       <div className="mt-2">
         <button
           type="button"
           className={
-            canOpen
+            isLive
               ? 'rounded-md bg-white/20 px-2 py-1 text-xs hover:bg-white/30'
-              : 'cursor-not-allowed rounded-md bg-white/10 px-2 py-1 text-xs opacity-70'
+              : 'rounded-md bg-white/10 px-2 py-1 text-xs hover:bg-white/15'
           }
-          onClick={() => {
-            if (!canOpen) return
-            onOpen?.()
-          }}
-          disabled={!canOpen}
+          onClick={() => onOpen?.()}
         >
-          {canOpen ? '打开通话窗口' : '通话已结束'}
+          {actionLabel}
         </button>
       </div>
     </div>

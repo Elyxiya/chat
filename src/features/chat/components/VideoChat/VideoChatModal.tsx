@@ -23,7 +23,15 @@ export default function VideoChatModal({
 }) {
   const wantVideo = kind === 'video'
 
-  const { status: callStatus, startedAt, connect, end, sessionId, close } = useVideoChatModal()
+  const callStatus = useVideoChatModal((s) => s.status)
+  const startedAt = useVideoChatModal((s) => s.startedAt)
+  const connect = useVideoChatModal((s) => s.connect)
+  const end = useVideoChatModal((s) => s.end)
+  const sessionId = useVideoChatModal((s) => s.sessionId)
+  const minimized = useVideoChatModal((s) => s.minimized)
+  const minimize = useVideoChatModal((s) => s.minimize)
+  const close = useVideoChatModal((s) => s.close)
+
   const updateCallBySession = useChatMockStore((s) => s.updateCallBySession)
 
   const {
@@ -53,10 +61,9 @@ export default function VideoChatModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startedAt, callStatus, tick])
 
-  // sync status to message payload (avoid sync when idle)
+  // sync modal status -> message payload
   useEffect(() => {
-    if (!sessionId) return
-    if (callStatus === 'idle') return
+    if (!sessionId || callStatus === 'idle') return
     const mapped =
       callStatus === 'ringing'
         ? 'ringing'
@@ -71,28 +78,21 @@ export default function VideoChatModal({
 
   // write duration back while connected
   useEffect(() => {
-    if (!sessionId) return
-    if (callStatus !== 'connected') return
+    if (!sessionId || callStatus !== 'connected') return
     updateCallBySession(sessionId, { durationSec: duration })
   }, [duration, callStatus, sessionId, updateCallBySession])
 
-  // Esc to close => treat as hangup
+  // Esc -> minimize
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (callStatus === 'ringing' || callStatus === 'connected') {
-          end()
-        }
-        // ensure ended is flushed
-        if (sessionId) updateCallBySession(sessionId, { status: 'ended', durationSec: duration })
-        close()
-        onClose()
+        minimize()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose, callStatus, end, close, sessionId, updateCallBySession, duration])
+  }, [open, minimize])
 
   // When opened, request permissions and attach stream
   useEffect(() => {
@@ -118,7 +118,7 @@ export default function VideoChatModal({
     localVideoRef.current.srcObject = stream
   }, [stream])
 
-  if (!open) return null
+  if (!open || minimized) return null
 
   const headerTitle = kind === 'video' ? '🎥 视频通话' : '📞 语音通话'
 
@@ -132,30 +132,47 @@ export default function VideoChatModal({
   const canConnect = callStatus === 'ringing'
   const canHangup = callStatus === 'ringing' || callStatus === 'connected'
 
-  const hangupAndClose = () => {
-    if (canHangup) end()
-    if (sessionId) updateCallBySession(sessionId, { status: 'ended', durationSec: duration })
-    close()
-    onClose()
+  const hangup = () => {
+    if (!canHangup) return
+
+    // 1. Set modal state to ended
+    end()
+
+    // 2. Immediately flush final state to message
+    if (sessionId) {
+      updateCallBySession(sessionId, { status: 'ended', durationSec: duration })
+    }
+
+    // 3. Close modal (which resets its state to idle)
+    // Add a small delay so user can see "ended" state briefly
+    setTimeout(() => {
+      close()
+      onClose() // This is the same as close() from the store, but let's call it for consistency
+    }, 300)
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/40" onClick={hangupAndClose} />
+    <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center">
+      {/* backdrop click => minimize only */}
+      <div className="pointer-events-auto absolute inset-0 bg-black/40" onClick={minimize} />
 
       <div
         className={cn(
-          'relative w-[400px] rounded-2xl border border-white/20 bg-slate-900/90 p-4 text-white shadow-xl backdrop-blur',
+          'pointer-events-auto relative w-[420px] rounded-2xl border border-white/20 bg-slate-900/90 p-4 text-white shadow-xl backdrop-blur',
         )}
+        onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
           <div className="text-sm font-semibold">{headerTitle}</div>
-          <button
-            className="rounded-md px-2 py-1 text-xs text-white/80 hover:bg-white/10"
-            onClick={hangupAndClose}
-          >
-            关闭
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              className="rounded-md px-2 py-1 text-xs text-white/80 hover:bg-white/10"
+              onClick={minimize}
+              title="最小化 (Esc)"
+            >
+              最小化
+            </button>
+          </div>
         </div>
 
         <div className="mt-2 text-xs text-white/70">{statusText}</div>
@@ -163,7 +180,7 @@ export default function VideoChatModal({
         <div className="mt-3 rounded-xl bg-white/5 p-3">
           <div className="text-sm">目标：{targetName}</div>
           <div className="mt-1 text-xs text-white/70">
-            当前阶段：本地采集 + 通话状态机（mock）。下一步再接 WebRTC 互联与信令。
+            点击遮罩或按 Esc 可最小化，不会挂断。只有点红色挂断才结束通话。
           </div>
         </div>
 
@@ -217,7 +234,7 @@ export default function VideoChatModal({
 
           <button
             className="rounded-full bg-red-500 px-5 py-2 text-sm font-semibold hover:bg-red-600 disabled:opacity-40"
-            onClick={hangupAndClose}
+            onClick={hangup}
             disabled={!canHangup}
           >
             挂断

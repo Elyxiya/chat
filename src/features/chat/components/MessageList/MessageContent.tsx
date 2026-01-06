@@ -10,6 +10,7 @@ import {
   type FilePayload,
 } from '@/features/chat/utils/messagePayload'
 import { useVideoChatModal } from '@/features/chat/components/VideoChat/useVideoChatModal'
+import { useCallDetailModal } from '@/features/chat/components/VideoChat/useCallDetailModal'
 
 export default function MessageContent({
   message,
@@ -19,6 +20,8 @@ export default function MessageContent({
   isCurrentUser: boolean
 }) {
   const openCall = useVideoChatModal((s) => s.openCall)
+  const openExisting = useVideoChatModal((s) => s.openExisting)
+  const showCallDetail = useCallDetailModal((s) => s.show)
 
   switch (message.type) {
     case 'text':
@@ -39,13 +42,30 @@ export default function MessageContent({
     }
     case 'call': {
       const payload = safeJsonParse<CallPayload>(message.content)
+      const kind = payload?.kind ?? 'voice'
+      const status = payload?.status ?? 'ringing'
+      const durationSec = payload?.durationSec
+      const sessionId = payload?.sessionId
+
       return (
         <CallMessage
-          kind={payload?.kind ?? 'voice'}
+          kind={kind}
           direction={payload?.direction ?? 'outgoing'}
-          durationSec={payload?.durationSec}
-          status={payload?.status}
-          onOpen={() => openCall(payload?.kind ?? 'voice', '对方')}
+          durationSec={durationSec}
+          status={status}
+          onOpen={() => {
+            if (status === 'ringing' || status === 'connected') {
+              if (sessionId) openExisting(sessionId)
+              else openCall(kind, '对方')
+            } else {
+              showCallDetail({
+                kind,
+                targetName: '对方',
+                status,
+                durationSec,
+              })
+            }
+          }}
         />
       )
     }

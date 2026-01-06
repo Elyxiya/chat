@@ -42,7 +42,11 @@ export default function MessageItem({
     [isCurrentUser, isActive],
   )
 
-  const { setReferenceMsgId, getMessageById, setActiveMsgId, recallMessage } = useChatMockStore()
+  const setReferenceMsgId = useChatMockStore((s) => s.setReferenceMsgId)
+  const getMessageById = useChatMockStore((s) => s.getMessageById)
+  const setActiveMsgId = useChatMockStore((s) => s.setActiveMsgId)
+  const recallMessage = useChatMockStore((s) => s.recallMessage)
+
   const referenced = message.referenceId ? getMessageById(message.referenceId) : undefined
 
   const copyText = useMemo(() => {
